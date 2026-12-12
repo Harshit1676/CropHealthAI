@@ -1,10 +1,75 @@
 [theme]
-base = "dark"
-primaryColor = "#4CAF50"
-backgroundColor = "#0E1117"
-secondaryBackgroundColor = "#1E2329"
-textColor = "#FAFAFA"
-font = "sans serif"
+font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+baseFontSize = 15
+baseFontWeight = 400
+codeFontSize = "0.875rem"
+headingFontSizes = ["2.1rem", "1.55rem", "1.25rem", "1.05rem", "0.95rem", "0.85rem"]
+headingFontWeights = [700, 600, 600, 600, 500, 500]
+baseRadius = "10px"
+buttonRadius = "10px"
+showWidgetBorder = true
+showSidebarBorder = true
+linkUnderline = false
+
+[theme.light]
+primaryColor = "#1B7340"
+backgroundColor = "#F8FAF8"
+secondaryBackgroundColor = "#EDF3EE"
+codeBackgroundColor = "#E6EEE8"
+textColor = "#132118"
+codeTextColor = "#193824"
+linkColor = "#156336"
+borderColor = "#D0DDD3"
+dataframeBorderColor = "#D0DDD3"
+dataframeHeaderBackgroundColor = "#E6EEE8"
+greenColor = "#16803C"
+redColor = "#C92A2A"
+orangeColor = "#D96B16"
+yellowColor = "#B8860B"
+blueColor = "#1971C2"
+violetColor = "#7048E8"
+grayColor = "#5C6B61"
+chartCategoricalColors = ["#1B7340", "#1971C2", "#D96B16", "#7048E8", "#C92A2A", "#0CA678", "#E67700", "#5C6B61"]
+chartSequentialColors = ["#EBF5EE", "#CBEAD5", "#A1DAB4", "#72C78F", "#47B26B", "#289950", "#1B7340", "#155B32", "#0F4425", "#092D18"]
+
+[theme.light.sidebar]
+backgroundColor = "#EFF5F0"
+secondaryBackgroundColor = "#E2ECE4"
+codeBackgroundColor = "#DCE7DE"
+textColor = "#132118"
+borderColor = "#CBD8CE"
+primaryColor = "#1B7340"
+
+[theme.dark]
+primaryColor = "#1F8A4C"
+backgroundColor = "#0D1310"
+secondaryBackgroundColor = "#151F1A"
+codeBackgroundColor = "#151F1A"
+textColor = "#ECF3EE"
+codeTextColor = "#C8DED0"
+linkColor = "#4ADE80"
+borderColor = "#26382E"
+dataframeBorderColor = "#26382E"
+dataframeHeaderBackgroundColor = "#151F1A"
+greenColor = "#34D399"
+redColor = "#F87171"
+orangeColor = "#FB923C"
+yellowColor = "#FBBF24"
+blueColor = "#60A5FA"
+violetColor = "#A78BFA"
+grayColor = "#94A3B8"
+chartCategoricalColors = ["#34D399", "#60A5FA", "#FB923C", "#A78BFA", "#F87171", "#FBBF24", "#2DD4BF", "#94A3B8"]
+chartSequentialColors = ["#092D18", "#0F4425", "#155B32", "#1B7340", "#289950", "#34B868", "#52D184", "#7FE3A5", "#B3F2CA", "#E1FAEB"]
+
+[theme.dark.sidebar]
+backgroundColor = "#0A0F0C"
+secondaryBackgroundColor = "#141D18"
+codeBackgroundColor = "#141D18"
+textColor = "#ECF3EE"
+borderColor = "#223329"
+primaryColor = "#1F8A4C"
 
 [server]
 headless = true
