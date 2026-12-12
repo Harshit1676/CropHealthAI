@@ -88,6 +88,8 @@ models/*
 !models/.gitkeep
 !models/class_names.json
 !models/crop_disease_model.keras
+!models/evaluation_report.json
+!models/training_history.json
 # Ignore other large/experimental model formats
 *.h5
 *.hdf5
