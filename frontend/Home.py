@@ -53,11 +53,11 @@ Once opened on mobile, tap **Live camera** inside **Disease detection** or **Pes
 
 pages = [
     st.Page(PAGE_PATHS["home"], title="Home", icon=":material/home:", default=True),
-    st.Page(PAGE_PATHS["disease"], title="Disease detection", icon=":material/biotech:"),
-    st.Page(PAGE_PATHS["pest"], title="Pest detection", icon=":material/pest_control:"),
-    st.Page(PAGE_PATHS["risk"], title="Risk simulator", icon=":material/shield:"),
-    st.Page(PAGE_PATHS["advisor"], title="Treatment advisor", icon=":material/medication:"),
-    st.Page(PAGE_PATHS["history"], title="History & analytics", icon=":material/analytics:"),
+    st.Page(PAGE_PATHS["disease"], title="Disease detection", icon=":material/biotech:", url_path="Disease_Detection"),
+    st.Page(PAGE_PATHS["pest"], title="Pest detection", icon=":material/pest_control:", url_path="Pest_Detection"),
+    st.Page(PAGE_PATHS["risk"], title="Risk simulator", icon=":material/shield:", url_path="Risk_Assessment"),
+    st.Page(PAGE_PATHS["advisor"], title="Treatment advisor", icon=":material/medication:", url_path="Treatment_Advisor"),
+    st.Page(PAGE_PATHS["history"], title="History & analytics", icon=":material/analytics:", url_path="History_Analytics"),
 ]
 
 current_page = st.navigation(pages, position="top")
