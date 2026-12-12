@@ -147,13 +147,14 @@ k1.metric(
     len(filtered_df),
     chart_data=daily_counts if len(daily_counts) >= 2 else None,
     chart_type="bar",
+    height="stretch",
     border=True,
 )
-k2.metric("Diseases", int((filtered_df["Category"] == "Disease").sum()), border=True)
-k3.metric("Pests", int((filtered_df["Category"] == "Pest").sum()), border=True)
-k4.metric("Healthy", int((filtered_df["Category"] == "Healthy").sum()), border=True)
+k2.metric("Diseases", int((filtered_df["Category"] == "Disease").sum()), height="stretch", border=True)
+k3.metric("Pests", int((filtered_df["Category"] == "Pest").sum()), height="stretch", border=True)
+k4.metric("Healthy", int((filtered_df["Category"] == "Healthy").sum()), height="stretch", border=True)
 avg_conf = f"{filtered_df['confidence'].mean():.1f}%" if not filtered_df.empty else "—"
-k5.metric("Avg confidence", avg_conf, border=True)
+k5.metric("Avg confidence", avg_conf, height="stretch", border=True)
 
 if filtered_df.empty:
     st.warning("No scan records match your active filters.")
@@ -166,10 +167,15 @@ cat_scale = alt.Scale(
     domain=["Disease", "Pest", "Healthy"],
     range=["#DC2626", "#D97706", "#16A34A"],
 )
-risk_scale = alt.Scale(
-    domain=["Low", "Medium", "Moderate", "High", "Critical", "Severe", "Unscored"],
-    range=["#16A34A", "#D97706", "#D97706", "#EA580C", "#DC2626", "#DC2626", "#64748B"],
-)
+_risk_palette = {
+    "Low": "#16A34A",
+    "Medium": "#D97706",
+    "Moderate": "#D97706",
+    "High": "#EA580C",
+    "Critical": "#DC2626",
+    "Severe": "#DC2626",
+    "Unscored": "#64748B",
+}
 
 r1c1, r1c2 = st.columns(2, gap="large")
 with r1c1.container(border=True):
@@ -181,16 +187,17 @@ with r1c1.container(border=True):
         .sort_values("Count", ascending=False)
         .head(12)
     )
+    cond_order = cond_df["prediction"].tolist()
     cond_chart = (
         alt.Chart(cond_df)
-        .mark_bar(cornerRadiusEnd=5)
+        .mark_bar(cornerRadiusEnd=5, size=20)
         .encode(
-            x=alt.X("Count:Q", title="Scans"),
-            y=alt.Y("prediction:N", sort="-x", title=None),
+            x=alt.X("Count:Q", title="Scans", axis=alt.Axis(tickMinStep=1, format="d")),
+            y=alt.Y("prediction:N", sort=cond_order, title=None, axis=alt.Axis(labelLimit=240)),
             color=alt.Color("Category:N", scale=cat_scale, legend=alt.Legend(orient="top")),
             tooltip=["prediction", "Category", "Count"],
         )
-        .properties(height=300)
+        .properties(height=max(260, len(cond_df) * 28))
     )
     st.altair_chart(cond_chart)
 
@@ -202,7 +209,7 @@ with r1c2.container(border=True):
         .mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4)
         .encode(
             x=alt.X("crop:N", title="Crop"),
-            y=alt.Y("Count:Q", title="Scans"),
+            y=alt.Y("Count:Q", title="Scans", axis=alt.Axis(tickMinStep=1, format="d")),
             color=alt.Color("Category:N", scale=cat_scale, legend=alt.Legend(orient="top")),
             tooltip=["crop", "Category", "Count"],
         )
@@ -214,6 +221,11 @@ r2c1, r2c2 = st.columns(2, gap="large")
 with r2c1.container(border=True):
     st.subheader("Risk level distribution", icon=":material/donut_large:")
     risk_df = filtered_df.groupby("risk_level_clean").size().reset_index(name="Count")
+    present_risks = risk_df["risk_level_clean"].tolist()
+    risk_scale = alt.Scale(
+        domain=present_risks,
+        range=[_risk_palette.get(r, "#64748B") for r in present_risks],
+    )
     risk_chart = (
         alt.Chart(risk_df)
         .mark_arc(innerRadius=58, cornerRadius=4)
@@ -249,7 +261,7 @@ with r2c2.container(border=True):
             .mark_area(line={"strokeWidth": 2.5}, point=True, opacity=0.25)
             .encode(
                 x=alt.X("date:T", title="Date"),
-                y=alt.Y("Scans:Q", title="Scans recorded"),
+                y=alt.Y("Scans:Q", title="Scans recorded", axis=alt.Axis(tickMinStep=1, format="d")),
                 tooltip=[
                     alt.Tooltip("date:T", title="Date"),
                     alt.Tooltip("Scans:Q", title="Scans"),

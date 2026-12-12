@@ -50,7 +50,9 @@ with k1:
         len(config.KNOWN_CROPS),
         delta="Cashew · Cassava · Maize · Tomato",
         delta_color="off",
+        delta_arrow="off",
         icon=":material/agriculture:",
+        height="stretch",
         border=True,
     )
 with k2:
@@ -60,7 +62,9 @@ with k2:
         num_classes or 22,
         delta="EfficientNetB0 classifier",
         delta_color="off",
+        delta_arrow="off",
         icon=":material/category:",
+        height="stretch",
         border=True,
     )
 with k3:
@@ -70,9 +74,11 @@ with k3:
         total_scans,
         delta="History database" if backend_ok else "Backend offline",
         delta_color="off",
+        delta_arrow="off",
         chart_data=sparkline_counts if sparkline_counts and len(sparkline_counts) >= 2 else None,
         chart_type="area",
         icon=":material/history:",
+        height="stretch",
         border=True,
     )
 with k4:
@@ -83,7 +89,9 @@ with k4:
             acc_pct,
             delta=f"F1 {eval_report.get('f1_score', 0) * 100:.1f}%",
             delta_color="normal",
+            delta_arrow="off",
             icon=":material/verified:",
+            height="stretch",
             border=True,
         )
     else:
@@ -93,7 +101,9 @@ with k4:
             status_label,
             delta="Live inference" if (health and health.get("model_loaded")) else "Connect backend",
             delta_color="off",
+            delta_arrow="off",
             icon=":material/memory:",
+            height="stretch",
             border=True,
         )
 
@@ -387,16 +397,17 @@ if tab_model.open:
                         default="All",
                         key="home_eval_crop",
                     )
-                    view_df = cls_df if crop_pick in (None, "All") else cls_df[cls_df["Crop"] == crop_pick]
+                    view_df = (cls_df if crop_pick in (None, "All") else cls_df[cls_df["Crop"] == crop_pick]).sort_values("F1 (%)", ascending=False)
+                    cls_order = view_df["Class"].tolist()
                     bar = (
                         alt.Chart(view_df)
-                        .mark_bar(cornerRadiusEnd=5)
+                        .mark_bar(cornerRadiusEnd=5, size=18)
                         .encode(
                             x=alt.X("F1 (%):Q", scale=alt.Scale(domain=[0, 100])),
-                            y=alt.Y("Class:N", sort="-x", title=None),
+                            y=alt.Y("Class:N", sort=cls_order, title=None, axis=alt.Axis(labelLimit=260, labelOverlap=False)),
                             color=alt.Color("Crop:N", legend=alt.Legend(orient="top")),
                             tooltip=["Class", "Category", "F1 (%)", "Precision (%)", "Recall (%)", "Support"],
                         )
-                        .properties(height=max(240, len(view_df) * 24))
+                        .properties(height=max(240, len(view_df) * 28))
                     )
                     st.altair_chart(bar)

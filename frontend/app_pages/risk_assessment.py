@@ -266,14 +266,15 @@ def _risk_simulator_workspace() -> None:
 
     with res_right.container(border=True):
         st.subheader("Explainable factor breakdown", icon=":material/bar_chart:")
-        factors_df = pd.DataFrame(result["factors"])
+        factors_df = pd.DataFrame(result["factors"]).sort_values("contribution", ascending=False)
         if not factors_df.empty:
+            factor_order = factors_df["name"].tolist()
             factor_chart = (
                 alt.Chart(factors_df)
-                .mark_bar(cornerRadiusEnd=6)
+                .mark_bar(cornerRadiusEnd=6, size=22)
                 .encode(
                     x=alt.X("contribution:Q", title="Score contribution (pts)"),
-                    y=alt.Y("name:N", sort="-x", title=None),
+                    y=alt.Y("name:N", sort=factor_order, title=None, axis=alt.Axis(labelLimit=260)),
                     color=alt.condition(
                         alt.datum.contribution >= 0,
                         alt.value("#EA580C"),
@@ -285,7 +286,7 @@ def _risk_simulator_workspace() -> None:
                         alt.Tooltip("explanation:N", title="Explanation"),
                     ],
                 )
-                .properties(height=210)
+                .properties(height=220)
             )
             st.altair_chart(factor_chart)
 

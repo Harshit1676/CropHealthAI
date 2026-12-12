@@ -112,32 +112,38 @@ def _render_top_predictions_chart(top_predictions: list[dict[str, Any]]) -> None
     if df.empty:
         return
 
+    df = df.sort_values("confidence", ascending=False).reset_index(drop=True)
     df["Category"] = df["category"].str.capitalize()
+    df["ConfLabel"] = df["confidence"].map(lambda v: f"{v:.1f}%")
+    order = df["label"].tolist()
     color_scale = alt.Scale(
         domain=["Disease", "Pest", "Healthy"],
         range=["#DC2626", "#D97706", "#16A34A"],
     )
 
-    bars = (
-        alt.Chart(df)
-        .mark_bar(cornerRadiusEnd=6, height=26)
-        .encode(
-            x=alt.X("confidence:Q", title="Confidence (%)", scale=alt.Scale(domain=[0, 100])),
-            y=alt.Y("label:N", sort="-x", title=None),
-            color=alt.Color("Category:N", scale=color_scale, legend=alt.Legend(orient="top")),
-            tooltip=[
-                alt.Tooltip("label:N", title="Class"),
-                alt.Tooltip("Category:N", title="Category"),
-                alt.Tooltip("confidence:Q", title="Confidence (%)", format=".2f"),
-            ],
-        )
+    base = alt.Chart(df).encode(
+        y=alt.Y("label:N", sort=order, title=None, axis=alt.Axis(labelLimit=260)),
     )
-    labels = bars.mark_text(align="left", dx=6, fontWeight="bold").encode(
-        text=alt.Text("confidence:Q", format=".1f"),
-        color=alt.value("gray"),
+    bars = base.mark_bar(cornerRadiusEnd=6, size=24).encode(
+        x=alt.X("confidence:Q", title="Confidence (%)", scale=alt.Scale(domain=[0, 112])),
+        color=alt.Color(
+            "Category:N",
+            scale=color_scale,
+            legend=alt.Legend(orient="top", title=None),
+        ),
+        tooltip=[
+            alt.Tooltip("label:N", title="Class"),
+            alt.Tooltip("Category:N", title="Category"),
+            alt.Tooltip("confidence:Q", title="Confidence (%)", format=".2f"),
+        ],
     )
-    chart = (bars + labels).properties(height=max(140, len(df) * 48))
-    st.altair_chart(chart)
+    labels = base.mark_text(align="left", dx=6, fontWeight="bold", color="#94A3B8").encode(
+        x=alt.X("confidence:Q"),
+        text=alt.Text("ConfLabel:N"),
+    )
+    chart_height = max(210, len(df) * 44 + 85)
+    chart = alt.layer(bars, labels).properties(height=chart_height)
+    st.altair_chart(chart, height=chart_height)
 
 
 def _render_confusion_comparator(top_predictions: list[dict[str, Any]]) -> None:
@@ -572,14 +578,15 @@ def render_detection_workbench(mode: str = "disease") -> None:
                     st.progress(min(risk_data["risk_score"] / 100.0, 1.0))
                     st.caption(risk_data.get("disclaimer", ""))
                 with rc2.container(border=True):
-                    factors_df = pd.DataFrame(risk_data["factors"])
+                    factors_df = pd.DataFrame(risk_data["factors"]).sort_values("contribution", ascending=False)
                     if not factors_df.empty:
+                        factor_order = factors_df["name"].tolist()
                         chart = (
                             alt.Chart(factors_df)
-                            .mark_bar(cornerRadiusEnd=5)
+                            .mark_bar(cornerRadiusEnd=5, size=20)
                             .encode(
                                 x=alt.X("contribution:Q", title="Points contributed"),
-                                y=alt.Y("name:N", sort="-x", title=None),
+                                y=alt.Y("name:N", sort=factor_order, title=None, axis=alt.Axis(labelLimit=240)),
                                 color=alt.condition(
                                     alt.datum.contribution >= 0,
                                     alt.value("#D97706"),
@@ -587,7 +594,7 @@ def render_detection_workbench(mode: str = "disease") -> None:
                                 ),
                                 tooltip=["name", "contribution", "explanation"],
                             )
-                            .properties(height=200)
+                            .properties(height=210)
                         )
                         st.altair_chart(chart)
             else:

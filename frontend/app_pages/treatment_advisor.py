@@ -138,7 +138,7 @@ if not adv.get("found"):
     st.info(adv.get("message") or "No advisory entry found.")
     st.stop()
 
-category = adv.get("category", selected_item["category"])
+category = adv.get("category") or selected_item["category"]
 with badge_col:
     with st.container(horizontal=True, horizontal_alignment="right"):
         render_category_badge(category)
