@@ -1,6 +1,8 @@
 # CropHealthAI
 
-[Open the app](https://crophealthai-app.streamlit.app/) · [Go directly to leaf scanning](https://crophealthai-app.streamlit.app/Disease_Detection)
+**[Try the interview demo](https://crophealth-field-desk.cleverknack256.chatgpt.site)** · [Full Streamlit app](https://crophealthai-app.streamlit.app/)
+
+The interview demo opens without a sleeping server. Leaf photos are processed in the browser; its first scan downloads the trained model.
 
 A crop screening workbench for cashew, cassava, maize, and tomato. Scan a photo or a bundled sample, check city weather, and compare conditions with the risk simulator. Model output and weather are decision aids, not a confirmed diagnosis.
 
