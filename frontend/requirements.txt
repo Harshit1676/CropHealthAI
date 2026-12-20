@@ -2,7 +2,7 @@
 # Kept separate from root requirements.txt (Render ML backend) so the
 # frontend deploys fast without TensorFlow.
 
-streamlit>=1.63.0
+streamlit==1.68.0
 pandas>=2.2.0
 pillow>=10.4.0
 requests>=2.32.0

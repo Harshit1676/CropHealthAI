@@ -6,6 +6,7 @@ Run with:
 """
 from __future__ import annotations
 
+import asyncio
 import sys
 from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
@@ -15,11 +16,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 import config
 from backend import advisory, database, risk_engine, weather
-from backend.predictor import InvalidImageError, get_predictor
+from backend.predictor import InvalidImageError, ModelNotTrainedError, get_predictor, peek_predictor
 from backend.schemas import (
     AdvisoryResponse, HealthResponse, PredictionCreate, PredictionRecord,
     PredictionResponse, RiskRequest, RiskResponse, StatisticsResponse,
@@ -35,9 +37,13 @@ async def lifespan(app: FastAPI):
         database.init_db()
     except Exception as exc:  # noqa: BLE001
         logger.error("Database initialization failed: %s", exc)
-    # Warm-load the model (non-fatal if missing).
-    get_predictor()
-    yield
+    # Let health, weather, and other lightweight endpoints answer while Keras loads.
+    app.state.prediction_slots = asyncio.Semaphore(1)
+    warmup = asyncio.create_task(asyncio.to_thread(get_predictor))
+    try:
+        yield
+    finally:
+        await warmup
 
 
 app = FastAPI(
@@ -67,7 +73,7 @@ def root() -> dict:
 
 @app.get("/health", response_model=HealthResponse, tags=["meta"])
 def health() -> HealthResponse:
-    predictor = get_predictor()
+    predictor = peek_predictor()
     db_ok = True
     try:
         database.count_predictions()
@@ -76,9 +82,9 @@ def health() -> HealthResponse:
 
     return HealthResponse(
         status="ok",
-        model_loaded=predictor.is_loaded,
+        model_loaded=bool(predictor and predictor.is_loaded),
         demo_mode=config.DEMO_MODE,
-        num_classes=len(predictor.class_names),
+        num_classes=len(predictor.class_names) if predictor else 0,
         database_ok=db_ok,
         weather_configured=weather.is_weather_api_configured(),
     )
@@ -98,11 +104,13 @@ async def predict(file: UploadFile = File(...)) -> PredictionResponse:
         if not image_bytes:
             raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
-        predictor = get_predictor()
-        result = predictor.predict(image_bytes)
+        async with app.state.prediction_slots:
+            result = await run_in_threadpool(lambda: get_predictor().predict(image_bytes))
         return PredictionResponse(**result)
     except InvalidImageError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ModelNotTrainedError as exc:
+        raise HTTPException(status_code=503, detail="The model is unavailable. Try again once it is ready.") from exc
     except HTTPException:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -206,7 +214,7 @@ def get_statistics() -> StatisticsResponse:
             date_part = row["timestamp"][:10]
             by_date[date_part] += 1
 
-    predictor = get_predictor()
+    predictor = peek_predictor()
     return StatisticsResponse(
         total_predictions=len(rows),
         disease_distribution=dict(disease_dist),
@@ -215,8 +223,8 @@ def get_statistics() -> StatisticsResponse:
         risk_distribution=dict(risk_dist),
         crop_distribution=dict(crop_dist),
         predictions_over_time=[{"date": d, "count": c} for d, c in sorted(by_date.items())],
-        model_trained=predictor.is_loaded,
-        num_classes=len(predictor.class_names),
+        model_trained=bool(predictor and predictor.is_loaded),
+        num_classes=len(predictor.class_names) if predictor else 0,
     )
 
 

@@ -205,7 +205,7 @@ def render_detection_workbench(mode: str = "disease") -> None:
     st.title(page_title, icon=page_icon)
     st.caption(subtitle)
 
-    backend_ok = api_client.backend_status_banner()
+    st.caption("The first scan after a quiet period may take longer while the model service starts.")
 
     # Session keys scoped per mode
     raw_bytes_key = f"{mode}_raw_bytes"
@@ -408,7 +408,6 @@ def render_detection_workbench(mode: str = "disease") -> None:
                 type="primary",
                 icon=":material/search:",
                 width="stretch",
-                disabled=not backend_ok,
                 key=f"{mode}_analyze_btn",
             )
         else:
@@ -420,13 +419,12 @@ def render_detection_workbench(mode: str = "disease") -> None:
             st.subheader("2. Diagnostic result", icon=":material/insights:")
 
             should_auto_run = (
-                backend_ok
-                and processed_bytes is not None
+                processed_bytes is not None
                 and auto_analyze
                 and st.session_state[source_sig_key] != st.session_state[analyzed_source_sig_key]
             )
 
-            if (run_clicked or should_auto_run) and processed_bytes is not None and backend_ok:
+            if (run_clicked or should_auto_run) and processed_bytes is not None:
                 bundle = _run_diagnostic_pipeline(
                     processed_bytes,
                     st.session_state[raw_name_key] or "specimen.jpg",
@@ -435,7 +433,7 @@ def render_detection_workbench(mode: str = "disease") -> None:
                 )
                 if bundle is not None:
                     st.session_state[bundle_key] = bundle
-                    st.session_state[analyzed_source_sig_key] = st.session_state[source_sig_key]
+                st.session_state[analyzed_source_sig_key] = st.session_state[source_sig_key]
 
             bundle = st.session_state.get(bundle_key)
             if bundle is None:
@@ -619,13 +617,17 @@ def render_detection_workbench(mode: str = "disease") -> None:
                         icon=":material/save:",
                         type="primary",
                         width="stretch",
-                        disabled=not backend_ok,
                         key=f"{mode}_save_tagged_btn",
                     )
 
+                include_weather = st.checkbox(
+                    "Look up weather for this city when saving",
+                    key=f"{mode}_include_weather",
+                    help="The city name (not the photo) is sent to Open-Meteo. Leave off for private field labels.",
+                )
                 if save_tagged:
                     temp = hum = rain = None
-                    if field_loc.strip():
+                    if include_weather and field_loc.strip():
                         w_ok, w_data = api_client.fetch_weather(field_loc.strip())
                         if w_ok and isinstance(w_data, dict) and w_data.get("success"):
                             temp = w_data.get("temperature")

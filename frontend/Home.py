@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import streamlit as st
 
 from frontend.components import api_client
+from frontend.components.field_design import install_theme
 from frontend.components.ui_helpers import (
     PAGE_PATHS,
     init_shared_state,
@@ -24,6 +25,7 @@ st.set_page_config(
 )
 
 init_shared_state()
+install_theme()
 
 
 @st.dialog("Open on another phone or tablet")
@@ -66,7 +68,7 @@ with st.sidebar:
     st.markdown("### :material/eco: CropHealth AI")
     st.caption("Cashew · Cassava · Maize · Tomato")
 
-    health = api_client.check_health_cached()
+    health = st.session_state.get("crop_health_status")
     with st.container(border=True):
         if health is not None:
             st.badge("API connected", icon=":material/cloud_done:", color="green")
@@ -79,13 +81,16 @@ with st.sidebar:
                     color="green",
                 )
             else:
-                st.badge("Model not loaded", icon=":material/hourglass_empty:", color="orange")
+                st.badge("Model loads on first scan", icon=":material/hourglass_empty:", color="orange")
+        elif "crop_health_status" in st.session_state:
+            st.badge("Scan service not responding yet", icon=":material/cloud_off:", color="orange")
+            st.caption("The free host may be waking up. Weather and the simulator still work.")
         else:
-            st.badge("Backend offline", icon=":material/cloud_off:", color="red")
-            st.caption(f"Target: `{api_client.BACKEND_URL}`")
+            st.caption("Status is checked only on request.")
 
-        if st.button("Refresh status", icon=":material/refresh:", width="stretch"):
-            api_client.clear_all_caches()
+        if st.button("Check scan service", icon=":material/refresh:", width="stretch"):
+            with st.spinner("Checking the scan service…"):
+                st.session_state["crop_health_status"] = api_client.check_health()
             st.rerun()
 
     active_diag = st.session_state.get("active_diagnosis")

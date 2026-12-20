@@ -25,135 +25,41 @@ from frontend.components.ui_helpers import (
 )
 from ml.model_utils import parse_class_name
 
-st.title("CropHealth AI", icon=":material/eco:")
-st.caption(
-    "Interactive crop disease & pest diagnostics, explainable weather-aware risk simulation, "
-    "and actionable IPM treatment planning across Cashew, Cassava, Maize, and Tomato."
-)
+from frontend.components.field_design import render_field_hero
 
-backend_ok = api_client.backend_status_banner()
-health = api_client.check_health_cached() if backend_ok else None
-stats_ok, stats = api_client.get_statistics_cached() if backend_ok else (False, None)
-eval_report = load_local_evaluation_report()
+render_field_hero()
 
-# ---------------------------------------------------------------------------
-# KPI Overview Row (native bordered metrics + trend sparkline)
-# ---------------------------------------------------------------------------
-sparkline_counts: list[int] | None = None
-if stats_ok and stats and stats.get("predictions_over_time"):
-    sparkline_counts = [int(item["count"]) for item in stats["predictions_over_time"]]
+primary, secondary, tertiary = st.columns([1, 1, 1], gap="small")
+with primary:
+    if st.button("Scan a leaf", type="primary", icon=":material/photo_camera:", width="stretch"):
+        st.switch_page(PAGE_PATHS["disease"])
+with secondary:
+    if st.button("Check field weather", icon=":material/partly_cloudy_day:", width="stretch"):
+        st.switch_page(PAGE_PATHS["risk"])
+with tertiary:
+    if st.button("Review past scans", icon=":material/history:", width="stretch"):
+        st.switch_page(PAGE_PATHS["history"])
 
-k1, k2, k3, k4 = st.columns(4)
-with k1:
-    st.metric(
-        "Supported crops",
-        len(config.KNOWN_CROPS),
-        delta="Cashew · Cassava · Maize · Tomato",
-        delta_color="off",
-        delta_arrow="off",
-        icon=":material/agriculture:",
-        height="stretch",
-        border=True,
-    )
-with k2:
-    num_classes = health.get("num_classes", 22) if health else 22
-    st.metric(
-        "Disease & pest classes",
-        num_classes or 22,
-        delta="EfficientNetB0 classifier",
-        delta_color="off",
-        delta_arrow="off",
-        icon=":material/category:",
-        height="stretch",
-        border=True,
-    )
-with k3:
-    total_scans = stats.get("total_predictions", 0) if (stats_ok and stats) else 0
-    st.metric(
-        "Recorded scans",
-        total_scans,
-        delta="History database" if backend_ok else "Backend offline",
-        delta_color="off",
-        delta_arrow="off",
-        chart_data=sparkline_counts if sparkline_counts and len(sparkline_counts) >= 2 else None,
-        chart_type="area",
-        icon=":material/history:",
-        height="stretch",
-        border=True,
-    )
-with k4:
-    if eval_report and "accuracy" in eval_report:
-        acc_pct = f"{eval_report['accuracy'] * 100:.1f}%"
-        st.metric(
-            "Validation accuracy",
-            acc_pct,
-            delta=f"F1 {eval_report.get('f1_score', 0) * 100:.1f}%",
-            delta_color="normal",
-            delta_arrow="off",
-            icon=":material/verified:",
-            height="stretch",
-            border=True,
-        )
-    else:
-        status_label = "Ready" if (health and health.get("model_loaded")) else ("Demo" if (health and health.get("demo_mode")) else "Offline")
-        st.metric(
-            "Model status",
-            status_label,
-            delta="Live inference" if (health and health.get("model_loaded")) else "Connect backend",
-            delta_color="off",
-            delta_arrow="off",
-            icon=":material/memory:",
-            height="stretch",
-            border=True,
-        )
-
-# ---------------------------------------------------------------------------
-# Interactive Workflow Launchpad
-# ---------------------------------------------------------------------------
-st.subheader("Interactive workflows", icon=":material/rocket_launch:")
-launch_cols = st.columns(4)
-
-launch_cards = [
-    (
-        "Scan leaf disease",
-        ":material/biotech:",
-        "Upload, snap from phone camera, or pick a sample leaf with live magnification.",
-        "Open disease scanner",
-        "disease",
-        "primary",
-    ),
-    (
-        "Identify crop pests",
-        ":material/pest_control:",
-        "Detect Fall Armyworm, Leaf Miner, Green Mite, Beetle, or Grasshopper with IPM steps.",
-        "Open pest scanner",
-        "pest",
-        "secondary",
-    ),
-    (
-        "Simulate field risk",
-        ":material/shield:",
-        "Move live weather & crop-stage sliders to test outbreak risk and compare scenarios.",
-        "Open risk simulator",
-        "risk",
-        "secondary",
-    ),
-    (
-        "Browse treatments",
-        ":material/medication:",
-        "Search all 22 conditions, track interactive action checklists, and export care sheets.",
-        "Open treatment advisor",
-        "advisor",
-        "secondary",
-    ),
+st.space("small")
+st.subheader("Field tools")
+tools = [
+    ("01", "Leaf disease scanner", "Upload a photo, use your camera, or try a sample leaf.", "disease", ":material/biotech:"),
+    ("02", "Pest scanner", "Capture a close-up to look for signs of common crop pests.", "pest", ":material/pest_control:"),
+    ("03", "Weather & simulator", "Look up a city or compare weather scenarios with manual inputs.", "risk", ":material/partly_cloudy_day:"),
+    ("04", "Treatment library", "Browse care plans for supported crops and conditions.", "advisor", ":material/medication:"),
 ]
+for offset in (0, 2):
+    for col, (number, title, detail, target, icon) in zip(st.columns(2), tools[offset:offset + 2]):
+        with col.container(border=True, key=f"field_tool_{target}"):
+            st.caption(f"{number} / FIELD TOOL")
+            st.markdown(f"#### {icon} {title}")
+            st.caption(detail)
+            if st.button(f"Open {title.lower()}", key=f"home_launch_{target}", icon=":material/arrow_forward:", width="stretch"):
+                st.switch_page(PAGE_PATHS[target])
 
-for col, (title, icon, desc, btn_label, target_key, btn_type) in zip(launch_cols, launch_cards):
-    with col.container(border=True, height="stretch"):
-        st.markdown(f"#### {icon} {title}")
-        st.caption(desc)
-        if st.button(btn_label, type=btn_type, width="stretch", key=f"home_launch_{target_key}"):
-            st.switch_page(PAGE_PATHS[target_key])
+st.caption("CropHealthAI is a screening tool. A photo or weather reading alone cannot confirm a diagnosis.")
+st.space("small")
+eval_report = load_local_evaluation_report()
 
 # ---------------------------------------------------------------------------
 # Interactive Explorer Tabs (lazy-loaded with on_change="rerun")
@@ -169,17 +75,11 @@ tab_crops, tab_recent, tab_model = st.tabs(
 
 if tab_crops.open:
     with tab_crops:
-        cond_ok, cond_list = api_client.list_advisory_conditions_cached() if backend_ok else (False, [])
-        if not cond_ok:
-            class_path = ROOT_DIR / "models" / "class_names.json"
-            if class_path.is_file():
-                raw_names = json.loads(class_path.read_text(encoding="utf-8"))
-                cond_list = [
-                    {"crop": parse_class_name(name)["crop"], "condition": parse_class_name(name)["condition"]}
-                    for name in raw_names
-                ]
-            else:
-                cond_list = []
+        class_path = ROOT_DIR / "models" / "class_names.json"
+        cond_list = []
+        if class_path.is_file():
+            raw_names = json.loads(class_path.read_text(encoding="utf-8"))
+            cond_list = [parse_class_name(name) for name in raw_names]
 
         filter_row = st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center")
         with filter_row:
@@ -228,8 +128,8 @@ if tab_crops.open:
 
 if tab_recent.open:
     with tab_recent:
-        if not backend_ok:
-            st.info("Start or connect the backend API to inspect recent field scans.")
+        if not st.toggle("Load recent scans from the service", key="home_load_recent"):
+            st.caption("Scan history is loaded only when requested.")
         else:
             pred_ok, recent = api_client.get_predictions_cached(limit=15)
             if pred_ok and recent:

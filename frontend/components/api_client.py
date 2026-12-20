@@ -34,14 +34,16 @@ def _get_backend_url() -> str:
 
 
 BACKEND_URL = _get_backend_url()
-TIMEOUT = 30
+TIMEOUT = (3.1, 12)
+HEALTH_TIMEOUT = (2, 3)
+PREDICT_TIMEOUT = (5, 95)
 
 
-def _handle_request(method: str, path: str, **kwargs) -> tuple[bool, Any]:
+def _handle_request(method: str, path: str, *, timeout=TIMEOUT, **kwargs) -> tuple[bool, Any]:
     backend_url = _get_backend_url()
     url = f"{backend_url}{path}"
     try:
-        response = requests.request(method, url, timeout=TIMEOUT, **kwargs)
+        response = requests.request(method, url, timeout=timeout, **kwargs)
         if response.status_code >= 400:
             try:
                 detail = response.json().get("detail", response.text)
@@ -50,24 +52,21 @@ def _handle_request(method: str, path: str, **kwargs) -> tuple[bool, Any]:
             return False, f"Backend error ({response.status_code}): {detail}"
         return True, response.json()
     except requests.exceptions.ConnectionError:
-        return False, (
-            f"Cannot reach the backend API at {backend_url}. "
-            f"Make sure it is running: uvicorn backend.app:app --reload"
-        )
+        return False, "The scan service is not responding. If it just woke up, wait a moment and retry."
     except requests.exceptions.Timeout:
-        return False, "The backend request timed out. Please try again."
+        return False, "The service took too long to respond. If it is waking up, wait a moment and try again."
     except Exception as exc:  # noqa: BLE001
         return False, f"Unexpected error contacting backend: {exc}"
 
 
 def check_health() -> Optional[dict]:
-    ok, data = _handle_request("GET", "/health")
+    ok, data = _handle_request("GET", "/health", timeout=HEALTH_TIMEOUT)
     return data if ok else None
 
 
 @st.cache_data(ttl=20, show_spinner=False)
 def _check_health_cached_impl() -> dict:
-    ok, data = _handle_request("GET", "/health")
+    ok, data = _handle_request("GET", "/health", timeout=HEALTH_TIMEOUT)
     if not ok or not isinstance(data, dict):
         raise _UncacheableBackendError(str(data))
     return data
@@ -83,7 +82,7 @@ def check_health_cached() -> Optional[dict]:
 
 def predict_image(file_bytes: bytes, filename: str, content_type: str) -> tuple[bool, Any]:
     files = {"file": (filename, file_bytes, content_type)}
-    return _handle_request("POST", "/predict", files=files)
+    return _handle_request("POST", "/predict", timeout=PREDICT_TIMEOUT, files=files)
 
 
 def calculate_risk(payload: dict) -> tuple[bool, Any]:
@@ -173,8 +172,21 @@ def get_statistics_cached() -> tuple[bool, Any]:
         return False, str(exc)
 
 
+@st.cache_data(ttl=600, max_entries=128, show_spinner=False)
+def _live_weather(location: str) -> dict:
+    from backend.weather import fetch_weather as get_city_weather
+
+    data = get_city_weather(location)
+    if not data.get("success"):
+        raise ValueError(data["message"])
+    return data
+
+
 def fetch_weather(location: str) -> tuple[bool, Any]:
-    return _handle_request("POST", "/weather", json={"location": location})
+    try:
+        return True, _live_weather(" ".join(location.casefold().split()))
+    except ValueError as exc:
+        return False, str(exc)
 
 
 def clear_history_cache() -> None:

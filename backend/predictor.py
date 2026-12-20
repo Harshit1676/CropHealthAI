@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import sys
 from pathlib import Path
+from threading import Lock
 from typing import Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -34,6 +35,7 @@ class Predictor:
     """Singleton-style wrapper around the trained Keras model."""
 
     _instance: Optional["Predictor"] = None
+    _instance_lock = Lock()
 
     # Confidence below this level is treated as uncertain.
     CONFIDENCE_THRESHOLD = 0.60
@@ -64,7 +66,9 @@ class Predictor:
     @classmethod
     def instance(cls) -> "Predictor":
         if cls._instance is None:
-            cls._instance = cls()
+            with cls._instance_lock:
+                if cls._instance is None:
+                    cls._instance = cls()
         return cls._instance
 
     def _try_load(self) -> None:
@@ -81,7 +85,7 @@ class Predictor:
             import json
 
             self._model = tf.keras.models.load_model(
-                str(config.MODEL_PATH)
+                str(config.MODEL_PATH), compile=False
             )
 
             with open(config.CLASS_NAMES_PATH, "r", encoding="utf-8") as f:
@@ -350,3 +354,8 @@ class Predictor:
 
 def get_predictor() -> Predictor:
     return Predictor.instance()
+
+
+def peek_predictor() -> Optional[Predictor]:
+    """Return the ready predictor without starting or waiting for model initialization."""
+    return Predictor._instance

@@ -14,6 +14,7 @@ import pandas as pd
 import streamlit as st
 
 import config
+from backend.risk_engine import calculate_risk
 from frontend.components import api_client
 from frontend.components.ui_helpers import (
     WEATHER_PRESETS,
@@ -23,25 +24,17 @@ from frontend.components.ui_helpers import (
 )
 from ml.model_utils import parse_class_name
 
-st.title("Risk simulator", icon=":material/shield:")
+st.title("Weather & risk simulator", icon=":material/partly_cloudy_day:")
 st.caption(
     "Adjust crop condition, detection confidence, weather, and growth stage to simulate "
     "an Explainable Crop Health Risk Score in real time."
 )
 
-backend_ok = api_client.backend_status_banner()
-
-conditions_ok, conditions = api_client.list_advisory_conditions_cached() if backend_ok else (False, [])
-if not conditions_ok:
-    class_path = ROOT_DIR / "models" / "class_names.json"
-    if class_path.is_file():
-        raw_names = json.loads(class_path.read_text(encoding="utf-8"))
-        conditions = [
-            {"crop": parse_class_name(n)["crop"], "condition": parse_class_name(n)["condition"]}
-            for n in raw_names
-        ]
-    else:
-        conditions = [{"crop": c, "condition": "Healthy"} for c in config.KNOWN_CROPS]
+class_path = ROOT_DIR / "models" / "class_names.json"
+if class_path.is_file():
+    conditions = [parse_class_name(n) for n in json.loads(class_path.read_text(encoding="utf-8"))]
+else:
+    conditions = [{"crop": c, "condition": "Healthy"} for c in config.KNOWN_CROPS]
 
 crops = sorted({c["crop"] for c in conditions})
 
@@ -76,6 +69,8 @@ def _apply_weather_preset() -> None:
         st.session_state["risk_temp"] = float(preset["temperature"])
         st.session_state["risk_humidity"] = float(preset["humidity"])
         st.session_state["risk_rainfall"] = float(preset["rainfall"])
+        st.session_state.pop("field_weather_snapshot", None)
+        st.session_state.pop("field_weather_clamped", None)
 
 
 def _pin_baseline_callback(score: float, level: str, crop_stage: str, humidity: float) -> None:
@@ -136,43 +131,51 @@ def _risk_simulator_workspace() -> None:
             on_change=_apply_weather_preset,
         )
 
-        loc_col, fetch_col = st.columns([2, 1], vertical_alignment="bottom")
-        with loc_col:
+        with st.form("risk_weather_lookup"):
             location = st.text_input(
-                "City name (OpenWeather live lookup)",
-                placeholder="e.g., Nashik, Bengaluru, Accra",
+                "City or town",
+                placeholder="e.g. Jalandhar, IN",
+                max_chars=100,
                 key="risk_location",
             )
-        with fetch_col:
-            fetch_btn = st.button(
-                "Fetch weather",
-                icon=":material/cloud_download:",
-                width="stretch",
-                disabled=(not backend_ok or not location.strip()),
-                key="risk_fetch_weather",
-            )
+            fetch_btn = st.form_submit_button("Get current weather", icon=":material/cloud_download:", width="stretch")
+        st.caption("City-level estimates from [Open-Meteo](https://open-meteo.com/). The city you enter is sent to the provider; no GPS or photo is sent.")
 
-        if fetch_btn and location.strip():
-            ok_w, weather_data = api_client.fetch_weather(location.strip())
-            if ok_w and isinstance(weather_data, dict) and weather_data.get("success"):
-                st.session_state["risk_temp"] = float(weather_data.get("temperature", 26.0))
-                st.session_state["risk_humidity"] = float(weather_data.get("humidity", 65.0))
-                st.session_state["risk_rainfall"] = float(weather_data.get("rainfall", 0.0))
-                st.toast(
-                    f"Loaded weather for {weather_data.get('location', location)}",
-                    icon=":material/wb_sunny:",
-                )
+        if fetch_btn:
+            st.session_state.pop("field_weather_snapshot", None)
+            st.session_state.pop("field_weather_clamped", None)
+            with st.spinner("Looking up weather…"):
+                ok_w, weather_data = api_client.fetch_weather(location)
+            if ok_w:
+                st.session_state["field_weather_snapshot"] = weather_data
+                limits = {
+                    "risk_temp": ("temperature", -5.0, 50.0),
+                    "risk_humidity": ("humidity", 0.0, 100.0),
+                    "risk_rainfall": ("rainfall", 0.0, 150.0),
+                }
+                for key, (field, low, high) in limits.items():
+                    value = float(weather_data[field])
+                    clamped = max(low, min(high, value))
+                    st.session_state[key] = clamped
+                    if clamped != value:
+                        st.session_state["field_weather_clamped"] = True
             else:
-                msg = weather_data.get("message") if isinstance(weather_data, dict) else weather_data
-                st.warning(msg or "Weather lookup unavailable — adjust sliders manually below.")
+                st.warning(str(weather_data))
+
+        snapshot = st.session_state.get("field_weather_snapshot")
+        if snapshot:
+            st.text(snapshot["location"])
+            temp_col, hum_col, rain_col = st.columns(3)
+            temp_col.metric("Air temp.", f"{snapshot['temperature']:.1f} °C")
+            hum_col.metric("Humidity", f"{snapshot['humidity']:.0f}%")
+            rain_col.metric("Rain · 24h", f"{snapshot['rainfall']:.1f} mm")
+            st.caption("Weather filled the sliders below. You can adjust them to compare scenarios.")
+            if st.session_state.get("field_weather_clamped"):
+                st.warning("One or more readings were outside the simulator range. The cards show the original readings.")
 
         temperature = st.slider("Temperature (°C)", min_value=-5.0, max_value=50.0, step=0.5, key="risk_temp")
         humidity = st.slider("Relative humidity (%)", min_value=0.0, max_value=100.0, step=1.0, key="risk_humidity")
         rainfall = st.slider("Rainfall, last 24h (mm)", min_value=0.0, max_value=150.0, step=1.0, key="risk_rainfall")
-
-    if not backend_ok:
-        st.info("Connect the backend API to run live risk calculations.")
-        return
 
     payload = {
         "crop": crop,
@@ -185,10 +188,7 @@ def _risk_simulator_workspace() -> None:
         "crop_stage": crop_stage,
         "historical_risk": historical_risk,
     }
-    ok, result = api_client.calculate_risk(payload)
-    if not ok:
-        st.error(result)
-        return
+    result = calculate_risk(**payload)
 
     score = float(result["risk_score"])
     level = result["risk_level"]
@@ -212,6 +212,11 @@ def _risk_simulator_workspace() -> None:
             delta_color="inverse" if delta_str else "off",
         )
         render_risk_badge(level)
+        if isinstance(baseline, dict):
+            before, now = st.columns(2)
+            before.metric("Pinned baseline", f"{float(baseline['risk_score']):.1f}")
+            now.metric("Current scenario", f"{score:.1f}")
+            st.caption("Adjust temperature, humidity, or crop stage to see the comparison update.")
 
         gauge_color = {
             "Low": "#16A34A",
@@ -316,7 +321,7 @@ def _risk_simulator_workspace() -> None:
                     "temperature": float(temperature),
                     "humidity": float(humidity),
                     "rainfall": float(rainfall),
-                    "location": location.strip() or None,
+                    "location": snapshot["location"] if snapshot else None,
                 }
                 ok_s, err_s = api_client.save_prediction(save_payload)
                 if ok_s:
