@@ -84,9 +84,26 @@ class Predictor:
             import tensorflow as tf
             import json
 
-            self._model = tf.keras.models.load_model(
-                str(config.MODEL_PATH), compile=False
-            )
+            trained = tf.keras.models.load_model(str(config.MODEL_PATH), compile=False)
+            # This saved model hard-codes training=True on its random augmentation
+            # layers. Reuse the trained layers/weights but omit augmentation at inference.
+            augment = {
+                "RandomFlip", "RandomRotation", "RandomZoom", "RandomContrast",
+            }
+            kind = lambda layer: type(layer).__name__
+            if any(kind(layer) in augment for layer in trained.layers):
+                inputs = tf.keras.Input(shape=trained.input_shape[1:], dtype=tf.float32)
+                features = inputs
+                for layer in trained.layers:
+                    if kind(layer) in augment or kind(layer) == "InputLayer":
+                        continue
+                    if kind(layer) in {"Functional", "Dropout", "BatchNormalization"}:
+                        features = layer(features, training=False)
+                    else:
+                        features = layer(features)
+                self._model = tf.keras.Model(inputs, features)
+            else:
+                self._model = trained
 
             with open(config.CLASS_NAMES_PATH, "r", encoding="utf-8") as f:
                 self._class_names = json.load(f)
